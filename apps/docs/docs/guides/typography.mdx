@@ -1,0 +1,30 @@
+---
+title: Typography
+description: Control hyphenation, orphans and widows so text breaks across pages the way you expect.
+---
+
+Text breaks across lines and pages by a few rules you can set on `Text`. Fonts and emoji are covered in [Fonts](/guides/fonts).
+
+## Orphans and widows
+
+An orphan is the first line of a paragraph left alone at the bottom of a page. A widow is the last line carried alone to the next page. `orphans` and `widows` set the minimum number of lines that must stay together on each side of a break (react-pdf defaults apply when they are not set):
+
+```vue
+<Text :orphans="2" :widows="2" :style="{ fontSize: 11, lineHeight: 1.4 }">
+  {{ longParagraph }}
+</Text>
+```
+
+With both set to 2, a paragraph never leaves one line at the foot of a page or one line at the top of the next.
+
+## Hyphenation
+
+The hyphenation callback receives a word and returns its parts, in order, that the line may break between. Returning the word unchanged turns hyphenation off. Register a callback once, before the first render, to apply it to the whole document:
+
+```ts
+import { Font } from 'vue-pdf-document'
+
+Font.registerHyphenationCallback((word) => word.split('-')) // break only at existing hyphens
+```
+
+Pass `hyphenationCallback` on a single `Text` to change one block instead. Fonts and emoji are set up in [Fonts](/guides/fonts).

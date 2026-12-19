@@ -51,3 +51,26 @@ Text properties such as `fontFamily`, `fontSize` and `color` are inherited from 
 ```vue
 <View debug :style="styles.row">…</View>
 ```
+
+## Watermarks
+
+`Watermark` draws faint, rotated text in the middle of every page, without changing where the content goes. Put it first in the page so it draws behind the content:
+
+```vue
+<Page>
+  <Watermark text="DRAFT" />
+  <View>…</View>
+</Page>
+```
+
+It takes `angle` (`-45` by default), `opacity` (`0.1`), `color` (`#9ca3af`) and `fontSize` (`72`).
+
+## QR codes
+
+`QrCode` draws a QR code as vector shapes, so it prints sharp at any size and needs no image file:
+
+```vue
+<QrCode value="https://example.com/invoice/2026-001" :size="96" error-correction="M" color="#111827" />
+```
+
+`errorCorrection` is `L`, `M`, `Q` or `H` (`M` by default). A higher level survives more damage and holds less data. The encoder supports up to version 10: 271 bytes at level L and 119 bytes at level H. A longer `value` rejects the render with a `PdfRenderError`.

@@ -33,8 +33,23 @@ export interface BaseProps {
   break?: boolean
   /** Draw the layout boxes, for debugging. */
   debug?: boolean
-  bookmark?: string | { title: string; fit?: boolean; expanded?: boolean }
+  /**
+   * An outline entry for the viewer. A string is the title. `ref` names this entry and `parent` nests it under the
+   * entry with that `ref`, so a heading can sit below its section.
+   */
+  bookmark?: string | { title: string; ref?: string; parent?: string; fit?: boolean; expanded?: boolean }
   minPresenceAhead?: number
+}
+
+/** A file embedded in the PDF, such as the XML of an e-invoice. `name` must be unique within the document. */
+export interface DocumentAttachment {
+  name: string
+  data: string | Uint8Array
+  mimeType?: string
+  description?: string
+  /** PDF/A-3 relationship of the file to the page content. Factur-X XML uses `'Data'`. Defaults to `'Unspecified'`. */
+  relationship?:
+    'Source' | 'Data' | 'Alternative' | 'Supplement' | 'EncryptedPayload' | 'FormData' | 'Schema' | 'Unspecified'
 }
 
 export interface DocumentProps {
@@ -62,6 +77,8 @@ export interface DocumentProps {
     contentAccessibility?: boolean
     documentAssembly?: boolean
   }
+  /** Files embedded in the PDF. Each name must be non-empty and unique. */
+  attachments?: DocumentAttachment[]
   style?: PdfStyle
   /** Called with the finished file and its page count after `toBlob()`. */
   onRender?: (result: RenderInfo) => void

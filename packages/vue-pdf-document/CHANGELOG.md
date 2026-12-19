@@ -2,7 +2,16 @@
 
 All notable changes to `vue-pdf-document` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.0] - 2026-12-19
+
+### Added
+
+- Guides for Nuxt and server rendering, typography (orphans, widows and hyphenation), security and permissions, and debugging render failures.
+- `TableCell` `colSpan`: a cell covers several columns. Star column widths (`'2*'`) in `Table` `columns`.
+- `bookmark` on views and text adds an outline entry; `parent` nests it under the entry whose `ref` matches. A `Link` with `src="#id"` jumps to the element with that id, and a missing id logs a warning.
+- `Watermark`: faint, rotated text on every page.
+- `QrCode`: a QR code drawn as vector shapes, with an in-house encoder (versions 1 to 10, all error levels).
+- `attachments` on `Document`: embedded files, such as the XML of an e-invoice, with an optional PDF/A-3 `relationship`. With `conformance`, `title` and `language` are required.
 
 ## [1.5.1] - 2026-11-27
 
@@ -111,6 +120,7 @@ The first stable version.
 - An invoice generator in the demo app, on its own tab: VAT per rate, discounts, reverse charge, an EPC payment QR code, a logo, English and Slovak, and JSON export and import.
 
 [Unreleased]: https://www.npmjs.com/package/vue-pdf-document
+[1.6.0]: https://www.npmjs.com/package/vue-pdf-document/v/1.6.0
 [1.5.1]: https://www.npmjs.com/package/vue-pdf-document/v/1.5.1
 [1.5.0]: https://www.npmjs.com/package/vue-pdf-document/v/1.5.0
 [1.4.0]: https://www.npmjs.com/package/vue-pdf-document/v/1.4.0

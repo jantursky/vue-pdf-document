@@ -1,6 +1,6 @@
 {
   "name": "vue-pdf-document",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Create PDF files with Vue 3 components: a custom Vue renderer on top of the react-pdf layout engine.",
   "license": "MIT",
   "author": {
@@ -88,6 +88,8 @@
     "@vitest/coverage-v8": "5.0.5",
     "@vue/test-utils": "^2",
     "happy-dom": "^21.0.4",
+    "jsqr": "^1.4.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright": "^1.65.1",
     "publint": "^0.3.25",
     "size-limit": "^14",

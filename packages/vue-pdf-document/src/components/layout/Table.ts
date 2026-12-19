@@ -15,8 +15,11 @@ import {
 import { Text, View } from '../primitives'
 import type { PdfStyle, Style } from '../types'
 
-/** A column width: points, a percentage string such as `'20%'`, or `'auto'` for an equal share of what is left. */
-export type TableColumn = number | `${number}%` | 'auto'
+/**
+ * A column width: points, a percentage string such as `'20%'`, a star factor such as `'2*'` that shares what is
+ * left in proportion, or `'auto'`, which is the same as `'1*'`.
+ */
+export type TableColumn = number | `${number}%` | `${number}*` | 'auto'
 export type TableBorder = number | { width?: number; color?: string }
 export type TableAlign = 'left' | 'center' | 'right'
 
@@ -41,10 +44,41 @@ const BORDER_COLOR = '#d1d5db'
 const merge = (defaults: Style, style: PdfStyle | undefined): PdfStyle =>
   style ? [defaults, ...[style].flat()] : defaults
 
-const columnStyle = (column: TableColumn | undefined): Style =>
-  typeof column === 'number' || (column !== undefined && column !== 'auto')
-    ? { width: column }
-    : { flexGrow: 1, flexBasis: 0 }
+/** The flex factor of a column that shares the space left after fixed and percentage columns. */
+const starFactor = (column: TableColumn | undefined): number =>
+  column === undefined || column === 'auto'
+    ? 1
+    : typeof column === 'string' && column.endsWith('*')
+      ? Number.parseFloat(column)
+      : 0
+
+/**
+ * How many columns a cell covers from `start`. Spans past the last column of `columns` are clipped to it;
+ * without `columns` there is no known last column, so the span is kept as written.
+ */
+const effectiveSpan = (columns: TableColumn[], start: number, colSpan: number | undefined): number => {
+  const span = Math.max(1, Math.floor(colSpan ?? 1))
+  return columns.length > 0 ? Math.max(1, Math.min(span, columns.length - start)) : span
+}
+
+/**
+ * Width of a cell covering `span` columns from `start`. A span of fixed widths only is one fixed width. A span with
+ * star or auto columns grows into the space left over, with its fixed points as the basis. A percentage mixed with
+ * points or stars in one span is not resolved: it counts as zero.
+ */
+const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
+
+const isPercent = (column: TableColumn | undefined): column is `${number}%` =>
+  typeof column === 'string' && column.endsWith('%')
+
+const spanStyle = (columns: TableColumn[], start: number, span: number): Style => {
+  const covered = Array.from({ length: span }, (_, offset) => columns[start + offset])
+  const points = covered.flatMap((column) => (typeof column === 'number' ? [column] : []))
+  if (points.length === covered.length) return { width: sum(points) }
+  const percents = covered.flatMap((column) => (isPercent(column) ? [Number.parseFloat(column)] : []))
+  if (percents.length === covered.length) return { width: `${sum(percents)}%` }
+  return { flexGrow: sum(covered.map(starFactor)), flexBasis: sum(points) }
+}
 
 const resolveBorder = (border: TableBorder | undefined): TableSettings['border'] => {
   if (border === undefined) return null
@@ -163,12 +197,13 @@ export const TableRow = defineComponent(
         defaults.borderTopStyle = 'solid'
       }
       if (position.shaded) defaults.backgroundColor = STRIPE
-      // A cell takes the next column after the previous one, or the one it names.
+      // A cell takes the next column after the previous cell's span, or the one it names.
+      const columns = table?.().columns ?? []
       let next = 0
       const cells = flatten(slots.default?.()).map((node) => {
         if (node.type !== TableCell) return node
         const column = (node.props?.column as number | undefined) ?? next
-        next = column + 1
+        next = column + effectiveSpan(columns, column, node.props?.colSpan as number | undefined)
         return cloneVNode(node, { column })
       })
       return h(View, { ...attrs, style: merge(defaults, props.style), wrap: props.wrap === true }, () => cells)
@@ -185,6 +220,8 @@ export const TableRow = defineComponent(
 interface TableCellProps {
   /** Zero-based column. Cells take the next column in order unless this says otherwise. */
   column?: number
+  /** How many columns the cell covers. `1` by default; spans past the last column are clipped. */
+  colSpan?: number
   align?: TableAlign
   style?: PdfStyle
 }
@@ -195,7 +232,8 @@ export const TableCell = defineComponent(
     return () => {
       const { columns, border } = table?.() ?? { columns: [], border: null }
       const index = props.column ?? 0
-      const defaults: Style = { ...columnStyle(columns[index]), padding: 4 }
+      const span = effectiveSpan(columns, index, props.colSpan)
+      const defaults: Style = { ...spanStyle(columns, index, span), padding: 4 }
       if (border && index > 0) {
         defaults.borderLeftWidth = border.width
         defaults.borderLeftColor = border.color
@@ -208,7 +246,7 @@ export const TableCell = defineComponent(
   {
     name: 'TableCell',
     inheritAttrs: false,
-    props: { column: Number, align: String, style: null } as never,
+    props: { column: Number, colSpan: Number, align: String, style: null } as never,
     slots: Object as SlotsType<{ default?: () => VNode[] }>,
   },
 )

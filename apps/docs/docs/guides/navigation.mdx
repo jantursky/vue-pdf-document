@@ -1,0 +1,42 @@
+---
+title: Bookmarks and links
+description: Outline entries for viewers, and links that jump to elements inside the PDF.
+---
+
+## Bookmarks
+
+Set `bookmark` on a `View` or `Text` to add an entry to the viewer's outline. A string is the title. The object form lets an entry sit under another one: `ref` names the entry, and `parent` puts a later entry under the entry with that `ref`:
+
+```vue
+<View bookmark="Introduction">…</View>
+<View :bookmark="{ title: 'Details', ref: 'details' }">…</View>
+<View :bookmark="{ title: 'Payment terms', parent: 'details' }">…</View>
+```
+
+Entries are listed in the order they appear in the document.
+
+## Links inside the PDF
+
+A `Link` whose `src` is `#id` jumps to the element with that `id`, on any page:
+
+```vue
+<Link src="#terms">See the terms</Link>
+…
+<View id="terms">…</View>
+```
+
+If no element has the id, the render still succeeds and logs a warning naming the missing id.
+
+## Table of contents
+
+`TableOfContents` lists every element with a `bookmark`, in document order, with the page it lands on. Put it where the list should appear:
+
+```vue
+<Page>
+  <TableOfContents :style="{ fontSize: 11 }" />
+  <View bookmark="Introduction">…</View>
+  <View break :bookmark="{ title: 'Details', ref: 'details' }">…</View>
+</Page>
+```
+
+The page numbers come from a layout pass before the final one, so a list that runs onto a second page does not shift them. Each render lays the document out one extra time when a table of contents is present.

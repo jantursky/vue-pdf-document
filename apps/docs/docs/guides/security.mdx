@@ -1,0 +1,61 @@
+---
+title: Security and permissions
+description: Protect generated PDFs with passwords and permission flags, and declare PDF/A conformance.
+---
+
+These options are set on `Document`, and the same names work on the render functions (`pdf`, `renderToBlob`, `renderToBuffer`, `renderToStream`) and on `usePdf`. Every option is typed, so a wrong name fails the TypeScript check.
+
+## Passwords
+
+`userPassword` is required to open the file. `ownerPassword` is required to change its permissions. An empty string counts as no password.
+
+```vue
+<Document user-password="secret" owner-password="owner-secret">
+  <Page>…</Page>
+</Document>
+```
+
+Keep the owner password out of the browser bundle: render on the server or in a worker when the password comes from a secret.
+
+## Permissions
+
+`permissions` sets flags on the file. Flags you leave out keep the restrictive default.
+
+```vue
+<Document :permissions="{ printing: 'lowResolution', copying: false, modifying: false }">
+  <Page>…</Page>
+</Document>
+```
+
+`printing` takes `'lowResolution'` or `'highResolution'`. The other flags are booleans: `modifying`, `copying`, `annotating`, `fillingForms`, `contentAccessibility` and `documentAssembly`.
+
+Permissions are a request to viewers, not a guarantee. A determined reader can get around them, so use a user password when the content must stay private.
+
+## PDF/A conformance
+
+`conformance` declares a PDF/A level: `'PDF/A-1'`, `'PDF/A-1b'`, `'PDF/A-2'`, `'PDF/A-2b'`, `'PDF/A-3'` or `'PDF/A-3b'`. Archives expect the file to be self-describing, so set `title` and `language` too:
+
+```vue
+<Document conformance="PDF/A-2b" title="Invoice 2026-001" language="en-US">
+  <Page>…</Page>
+</Document>
+```
+
+The output then uses PDF 1.4 for PDF/A-1 and PDF 1.7 otherwise, unless `pdfVersion` is set. Run the file through a PDF/A validator before you rely on it for archiving.
+
+## Embedded files
+
+`attachments` embeds files in the PDF, for example the XML of an e-invoice (ZUGFeRD and Factur-X). Set `relationship: 'Data'` for Factur-X so readers treat the file as the invoice data:
+
+```vue
+<Document
+  conformance="PDF/A-3b"
+  title="Invoice 2026-001"
+  language="en-US"
+  :attachments="[{ name: 'factur-x.xml', data: invoiceXml, mimeType: 'text/xml', relationship: 'Data' }]"
+>
+  <Page>…</Page>
+</Document>
+```
+
+Each `name` must be non-empty and unique. `data` is a string or a `Uint8Array`. A conformant `conformance` value also needs `title` and `language`; the render rejects without them and names the missing field.

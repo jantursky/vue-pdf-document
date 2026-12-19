@@ -1,0 +1,25 @@
+---
+title: Debugging
+description: Find which step of a render failed, and see where each element lands on the page.
+---
+
+A render has three steps: the component tree is captured (`snapshot`), laid out (`layout`), and written to the PDF (`render`). When one of them fails, the error is a `PdfRenderError` with the step in `phase` and the original error in `cause`.
+
+```ts
+import { PdfRenderError, renderToBuffer } from 'vue-pdf-document'
+
+try {
+  await renderToBuffer(InvoiceDocument, { customer: 'Ada' })
+} catch (error) {
+  if (error instanceof PdfRenderError) {
+    console.error(`Render failed in ${error.phase}:`, error.cause)
+  }
+  throw error
+}
+```
+
+A `phase` of `snapshot` usually means a component threw while mounting or was unmounted during the render. `layout` points at styles or text the engine cannot place. `render` points at the PDF writer, for example an image it cannot decode.
+
+## See the boxes
+
+Draw the layout boxes of one element with the `debug` attribute, as shown in [Styling](/guides/styling#debugging). To check positions without opening the PDF, use `renderToLayout` and `findById` as in [Testing](/guides/testing).

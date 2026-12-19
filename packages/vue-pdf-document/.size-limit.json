@@ -13,7 +13,7 @@
       "pdfkit"
     ],
     "gzip": true,
-    "limit": "7.5 kB"
+    "limit": "11 kB"
   },
   {
     "name": "Layout components (PageNumber, Table*) on top of the library",

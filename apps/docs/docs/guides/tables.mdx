@@ -69,6 +69,21 @@ For anything else, such as a localized sentence, use the default slot:
 <PageNumber v-slot="{ pageNumber, totalPages }">{{ t.page(pageNumber, totalPages) }}</PageNumber>
 ```
 
+## Spanning columns and star widths
+
+`colSpan` on a `TableCell` covers that many columns, and the next cell starts after them. A span past the last column is clipped to it:
+
+```vue
+<TableRow>
+  <TableCell :col-span="2">Subtotal</TableCell>
+  <TableCell align="right">{{ total }}</TableCell>
+</TableRow>
+```
+
+A `columns` entry can also be a star factor such as `'2*'`. Star columns share the width left after points and percentages, in proportion to their factors: `[100, '1*', '2*']` in a 300 pt table gives the stars a 1:2 split of the 200 pt left. `'auto'` counts as `'1*'`.
+
+Flex cells keep their default 4 pt padding on each side, so a star column's outer width is its share plus 8 pt. A percentage mixed with points or stars in one span is not resolved and counts as zero.
+
 ## Limits
 
-There is no `colspan` or `rowspan`, and no data-driven table: `v-for` over your own rows already does that.
+There is no `rowspan` yet, and no data-driven table: `v-for` over your own rows already does that.

@@ -60,7 +60,8 @@ export const nodeOps: RendererOptions<PdfNode, PdfElement> = {
     // `class` has no meaning in a PDF; Vue normalizes it onto every vnode anyway.
     else if (key === 'class') return
     else if (next === undefined) Reflect.deleteProperty(element.props, camelize(key))
-    else element.props[camelize(key)] = next
+    // The engine reads `bookmark` as an object; a string is shorthand for its title.
+    else element.props[camelize(key)] = key === 'bookmark' && typeof next === 'string' ? { title: next } : next
     notify(element)
   },
 

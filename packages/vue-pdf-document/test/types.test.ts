@@ -59,7 +59,9 @@ describe('public types', () => {
     expectTypeOf<PropsOf<typeof PageNumber>['orphans']>().toEqualTypeOf<number | undefined>()
     expectTypeOf<PropsOf<typeof Table>['striped']>().toEqualTypeOf<boolean | undefined>()
     expectTypeOf<PropsOf<typeof TableCell>['align']>().toEqualTypeOf<'left' | 'center' | 'right' | undefined>()
-    expectTypeOf<PropsOf<typeof Table>['columns']>().toEqualTypeOf<(number | `${number}%` | 'auto')[] | undefined>()
+    expectTypeOf<PropsOf<typeof Table>['columns']>().toEqualTypeOf<
+      (number | `${number}%` | `${number}*` | 'auto')[] | undefined
+    >()
   })
 
   it('keeps style literals narrow in StyleSheet.create', () => {

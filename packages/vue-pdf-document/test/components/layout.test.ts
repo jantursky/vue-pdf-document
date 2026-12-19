@@ -86,6 +86,45 @@ describe('Table', () => {
     expect(boxes.find((box) => box.type === 'VIEW' && box.width === 200)).toBeDefined()
   })
 
+  it('spans a cell over colSpan columns and places the next cell after it', async () => {
+    const boxes = await layoutBoxes(
+      doc(() =>
+        h(Table, { columns: [100, 100, 100] }, () =>
+          h(TableRow, null, () => [h(TableCell, { colSpan: 2 }, () => 'wide'), h(TableCell, null, () => 'last')]),
+        ),
+      ),
+    )
+    const cells = boxes.filter((box) => box.type === 'VIEW' && box.height > 0 && box.width < 500)
+    expect(cells.map((cell) => cell.width)).toEqual([200, 100])
+    const xs = cells.map((cell) => cell.x)
+    expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBe(200)
+  })
+
+  it('clips a colSpan past the last column', async () => {
+    const boxes = await layoutBoxes(
+      doc(() =>
+        h(Table, { columns: [100, 100, 100] }, () =>
+          h(TableRow, null, () => h(TableCell, { colSpan: 5 }, () => 'all')),
+        ),
+      ),
+    )
+    expect(boxes.find((box) => box.type === 'VIEW' && box.height > 0 && box.width < 500)?.width).toBe(300)
+  })
+
+  it('shares leftover width between star columns in proportion', async () => {
+    const boxes = await layoutBoxes(
+      doc(() => h(Table, { columns: [100, '1*', '2*'], style: { width: 300 } }, () => row('a', 'b', 'c'))),
+    )
+    const cells = boxes.filter((box) => box.type === 'VIEW' && box.height > 0 && box.width < 300)
+    // Each flex cell keeps its default 4 pt padding on both sides, which adds 8 pt to its outer width. The shares
+    // of the leftover space are exact before that padding: 184 pt split 1:2.
+    const widths = cells.map((cell) => cell.width)
+    const [star1, star2] = [(widths[1] ?? 0) - 8, (widths[2] ?? 0) - 8]
+    expect(widths[0]).toBe(100)
+    expect(star1 + star2).toBeCloseTo(184)
+    expect(star2 / star1).toBeCloseTo(2)
+  })
+
   it('aligns cell text', async () => {
     const align = async (value: 'left' | 'right') => {
       const boxes = await layoutBoxes(

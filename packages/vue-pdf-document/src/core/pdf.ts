@@ -6,13 +6,15 @@ import FontStore from '@react-pdf/font'
 import layoutDocument from '@react-pdf/layout'
 import renderPDF from '@react-pdf/render'
 import PDFDocument from 'pdfkit'
-import { h, toValue, type App, type AppContext, type Component, type MaybeRefOrGetter } from 'vue'
+import { h, nextTick, toValue, type App, type AppContext, type Component, type MaybeRefOrGetter } from 'vue'
 
-import type { DocumentPropsOf, PropsOptional, RenderInfo, Style } from '../components/types'
+import type { DocumentAttachment, DocumentPropsOf, PropsOptional, RenderInfo, Style } from '../components/types'
 import { createRoot, type PdfRoot, type Props } from './nodes'
+import { PdfRenderError, type RenderPhase } from './errors'
 import { renderer } from './renderer'
 import { toLayoutPages, type Layout } from './inspect'
 import { snapshot, type LayoutNode } from './snapshot'
+import { createTocState, tocKey, type TocEntry, type TocState } from './toc'
 
 let store: FontStore | undefined
 // The store opens the standard fonts through pdfkit as soon as it's built, so it's built
@@ -44,22 +46,7 @@ export interface PdfOptions {
   setup?: (app: App) => void
 }
 
-/** The step a render failed in: building the layout input, laying it out, or writing the PDF. */
-export type RenderPhase = 'snapshot' | 'layout' | 'render'
-
-const PREFIX = '[vue-pdf-document] '
-
-/** A failed render. `phase` says which step failed and `cause` holds the original error. */
-export class PdfRenderError extends Error {
-  readonly phase: RenderPhase
-
-  constructor(phase: RenderPhase, cause: unknown) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    super(message.startsWith(PREFIX) ? message : PREFIX + message, { cause })
-    this.name = 'PdfRenderError'
-    this.phase = phase
-  }
-}
+export { PdfRenderError, type RenderPhase } from './errors'
 
 export interface PdfInstance {
   /** Lays out and renders the current tree. */
@@ -110,7 +97,37 @@ const createContext = (props: Props): PDFDocument => {
     }),
   })
   if (typeof props.pageMode === 'string') ctx._root.data.PageMode = upperFirst(props.pageMode)
+  // pdfkit embeds files with `file()`, which its typings leave out.
+  const embed = (ctx as PDFDocument & { file: (src: Uint8Array, options: object) => void }).file.bind(ctx)
+  for (const attachment of attachments(props)) {
+    const data = typeof attachment.data === 'string' ? new TextEncoder().encode(attachment.data) : attachment.data
+    embed(data, {
+      name: attachment.name,
+      type: attachment.mimeType,
+      description: attachment.description,
+      relationship: attachment.relationship,
+    })
+  }
   return ctx
+}
+
+/** The attachments a document declares. */
+const attachments = (props: Props): DocumentAttachment[] =>
+  (props.attachments as DocumentAttachment[] | undefined) ?? []
+
+/** A document setting that the output cannot meet, or `undefined` when all is well. Checked before layout. */
+const documentProblem = (props: Props): string | undefined => {
+  if (typeof props.conformance === 'string') {
+    if (!props.title) return 'A PDF/A document needs a title: set `title` on <Document>.'
+    if (!props.language) return 'A PDF/A document needs a language: set `language` on <Document>.'
+  }
+  const names = new Set<string>()
+  for (const attachment of attachments(props)) {
+    if (!attachment.name) return 'Every attachment needs a name.'
+    if (names.has(attachment.name)) return `Two attachments are named "${attachment.name}"; names must be unique.`
+    names.add(attachment.name)
+  }
+  return undefined
 }
 
 // Checked by name: DOM shims (happy-dom, jsdom) bring their own `DOMException` class.
@@ -171,10 +188,37 @@ const writePdf = (doc: LayoutNode, laidOut: LayoutNode, onChunk: (chunk: Uint8Ar
   })
 
 /** Snapshots and lays out `root`, checking `signal` between the steps. Shared by PDF renders and `toLayout`. */
+/** Every node in `node` that has a bookmark, in document order. */
+const bookmarkedNodes = (node: LayoutNode, found: { title: string; page?: number }[] = []) => {
+  const bookmark = node.props?.bookmark
+  if (bookmark && typeof bookmark === 'object' && 'title' in bookmark && typeof bookmark.title === 'string') {
+    found.push({ title: bookmark.title })
+  }
+  for (const child of node.children ?? []) bookmarkedNodes(child, found)
+  return found
+}
+
+const hasTableOfContents = (node: LayoutNode): boolean =>
+  node.props?.tableOfContents === true || (node.children ?? []).some(hasTableOfContents)
+
+/** Each bookmark's page in a laid-out tree, in the same order `bookmarkedNodes` lists them. */
+const bookmarkPages = (laidOut: LayoutNode): TocEntry[] => {
+  const entries: TocEntry[] = []
+  ;(laidOut.children ?? []).forEach((page, index) => {
+    for (const { title } of bookmarkedNodes(page)) entries.push({ title, page: index + 1 })
+  })
+  return entries
+}
+
+/**
+ * Lays out `root`. A document with a `TableOfContents` takes two extra steps first: its titles are collected, then one
+ * layout pass finds their pages and the list is filled with them before the final layout.
+ */
 const layOut = async (
   root: PdfRoot,
   context: AppContext,
   signal?: AbortSignal,
+  toc?: TocState,
 ): Promise<{ doc: LayoutNode; laidOut: LayoutNode }> => {
   checkpoint(signal)
   let doc: LayoutNode
@@ -183,10 +227,47 @@ const layOut = async (
   } catch (error) {
     return wrap('snapshot')(error)
   }
+  warnUnknownAnchors(doc)
+  const problem = documentProblem(doc.props ?? {})
+  if (problem) return wrap('snapshot')(new Error(problem))
+  if (toc && hasTableOfContents(doc)) {
+    const titles = bookmarkedNodes(doc)
+    toc.entries = titles.map(({ title }) => ({ title, page: 0 }))
+    await nextTick()
+    doc = snapshot(root, context)
+    checkpoint(signal)
+    const firstPass = await untilAborted(layout(doc, fontStore()), signal).catch(wrap('layout'))
+    const pages = bookmarkPages(firstPass)
+    toc.entries = titles.map(({ title }, index) => ({ title, page: pages[index]?.page ?? 0 }))
+    await nextTick()
+    doc = snapshot(root, context)
+  }
   checkpoint(signal)
   const laidOut = await untilAborted(layout(doc, fontStore()), signal).catch(wrap('layout'))
   checkpoint(signal)
   return { doc, laidOut }
+}
+
+/**
+ * A `#id` link to an element that no longer exists is written without a target and fails silently in the viewer.
+ * Warn at render time so the missing id shows up in the console.
+ */
+const warnUnknownAnchors = (doc: LayoutNode): void => {
+  const ids = new Set<string>()
+  const targets: string[] = []
+  const visit = (node: LayoutNode): void => {
+    const id = node.props?.id
+    if (typeof id === 'string') ids.add(id)
+    for (const key of ['src', 'href'] as const) {
+      const value = node.props?.[key]
+      if (typeof value === 'string' && value.startsWith('#')) targets.push(value.slice(1))
+    }
+    node.children?.forEach(visit)
+  }
+  visit(doc)
+  for (const target of new Set(targets)) {
+    if (!ids.has(target)) console.warn(`vue-pdf-document: link to "#${target}" has no element with id "${target}".`)
+  }
 }
 
 /** Snapshots, lays out and writes `root`. Resolves to the page count. */
@@ -195,8 +276,9 @@ const run = async (
   context: AppContext,
   onChunk: (chunk: Uint8Array) => void,
   signal?: AbortSignal,
+  toc?: TocState,
 ): Promise<number> => {
-  const { doc, laidOut } = await layOut(root, context, signal)
+  const { doc, laidOut } = await layOut(root, context, signal, toc)
   await writePdf(doc, laidOut, onChunk, signal).catch(wrap('render'))
   return laidOut.children?.length ?? 0
 }
@@ -234,6 +316,8 @@ export const mountDocument = (
     for (const listener of [...listeners]) listener()
   }
   const app = renderer.createApp({ render: () => h(document, toValue(props)) })
+  const toc = createTocState()
+  app.provide(tocKey, toc)
   options.setup?.(app)
   app.mount(root)
   let mounted = true
@@ -241,7 +325,7 @@ export const mountDocument = (
 
   const renderRoot = async (onChunk: (chunk: Uint8Array) => void, signal?: AbortSignal): Promise<number> => {
     if (!mounted) throw new PdfRenderError('snapshot', new Error('This document was unmounted.'))
-    pageCount = await run(root, app._context, onChunk, signal)
+    pageCount = await run(root, app._context, onChunk, signal, toc)
     return pageCount
   }
 
@@ -264,7 +348,7 @@ export const mountDocument = (
     },
     async toLayout({ signal } = {}) {
       if (!mounted) throw new PdfRenderError('snapshot', new Error('This document was unmounted.'))
-      const { laidOut } = await layOut(root, app._context, signal)
+      const { laidOut } = await layOut(root, app._context, signal, toc)
       pageCount = laidOut.children?.length ?? 0
       return toLayoutPages(laidOut)
     },

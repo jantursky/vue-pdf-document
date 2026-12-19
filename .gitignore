@@ -130,3 +130,6 @@ apps/docs/docs/_generated/
 # Playwright
 apps/example/test-results/
 apps/example/playwright-report/
+
+# Vitest failure screenshots
+.vitest/

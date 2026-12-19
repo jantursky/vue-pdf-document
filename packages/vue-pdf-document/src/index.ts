@@ -24,6 +24,9 @@ export {
   View,
 } from './components/primitives'
 export { PageNumber, type PageNumberProps } from './components/layout/PageNumber'
+export { Watermark, type WatermarkProps } from './components/layout/Watermark'
+export { QrCode, type QrCodeProps } from './components/layout/QrCode'
+export { TableOfContents, type TableOfContentsProps } from './components/layout/TableOfContents'
 export {
   Table,
   TableCell,

@@ -17,7 +17,15 @@ test.afterEach(() => {
 
 test('renders every example to a PDF', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('PDF files from Vue components')
-  for (const id of ['#example-minimal', '#example-invoice', '#example-report']) {
+  for (const id of [
+    '#example-minimal',
+    '#example-invoice',
+    '#example-report',
+    '#example-tables',
+    '#example-navigation',
+    '#example-watermark',
+    '#example-facturx',
+  ]) {
     const pdf = await readPdf(page, await frameSrc(page.locator(id)))
     expect(pdf.header).toBe('%PDF-')
     expect(pdf.pages).toBeGreaterThan(0)
@@ -127,4 +135,45 @@ test('lazy link renders only when touched and holds an early click', async ({ pa
   await expect(demo.locator('[data-lazy-result]')).toHaveText(/^Rendered \d+ pages on first touch\.$/)
   await expect(link).toHaveAttribute('href', /^blob:/)
   await expect(link).not.toHaveAttribute('aria-busy', 'true')
+})
+
+test('drops the total row of the table when it is unticked', async ({ page }) => {
+  const example = page.locator('#example-tables')
+  const before = await frameSrc(example)
+  await example.locator('[data-total]').uncheck()
+  await expect(example.locator('[data-pdf-viewer-frame]')).not.toHaveAttribute('src', before)
+  expect((await readPdf(page, await frameSrc(example))).header).toBe('%PDF-')
+})
+
+test('adds the appendix to the navigation document when it is ticked', async ({ page }) => {
+  const example = page.locator('#example-navigation')
+  const before = await frameSrc(example)
+  await example.locator('[data-appendix]').check()
+  await expect(example.locator('[data-pdf-viewer-frame]')).not.toHaveAttribute('src', before)
+  expect((await readPdf(page, await frameSrc(example))).header).toBe('%PDF-')
+})
+
+test('removes the watermark when unticked and re-encodes the QR code on a new value', async ({ page }) => {
+  const example = page.locator('#example-watermark')
+  const before = await frameSrc(example)
+  await example.locator('[data-draft]').uncheck()
+  await expect(example.locator('[data-pdf-viewer-frame]')).not.toHaveAttribute('src', before)
+  const withoutWatermark = await frameSrc(example)
+  await example.locator('[data-qr-value]').fill('https://example.com/invoice/2026-002')
+  await expect(example.locator('[data-pdf-viewer-frame]')).not.toHaveAttribute('src', withoutWatermark)
+  expect((await readPdf(page, await frameSrc(example))).header).toBe('%PDF-')
+})
+
+test('downloads the Factur-X invoice with the XML attached as PDF/A-3', async ({ page }) => {
+  const example = page.locator('#example-facturx')
+  await example.getByLabel('Number').fill('FX-2026-042')
+  const link = example.locator('[data-pdf-download-link]')
+  await expect(link).toHaveAttribute('download', 'FX-2026-042.pdf')
+  await expect(link).toHaveAttribute('href', /^blob:/)
+
+  const [download] = await Promise.all([waitForDownload(page, 'FX-2026-042.pdf'), link.click()])
+  const text = (await readFile(await download.path())).toString('latin1')
+  expect(text.slice(0, 5)).toBe('%PDF-')
+  expect(text).toContain('/AFRelationship /Data')
+  expect(text).toContain('factur-x.xml')
 })
